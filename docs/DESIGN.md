@@ -174,8 +174,8 @@ investing.com 表格的时间格**不是静态文本**，实测有四种状态�
 | `wait_until="domcontentloaded"` + `wait_for_selector` | 轮询 `table[class*='datatable-v2']`（60s 预算） | **WKWebView 的 `didFinish` 在广告密集页几乎不触发**（信标永不加载完），不能等它 |
 | `networkidle`（15s 回退 5s） | 固定 5s settle | WKWebView 无 networkidle 等价物 |
 | 提取后解析 | 同一提取 JS（`Resources/ExtractCalendar.js` 原样移植）+ Swift 侧解析 | 返回 `JSON.stringify` 字符串，规避 `AnyObject` 桥接坑 |
-| 隐藏页渲染节流 | 重试阶梯：`visibilityState` spoof → 挂到离屏真实窗口（12000,0） | 独立 webview 的 `visibilityState=hidden` 会节流 rAF/hydration |
-| daemon 线程 | `beginActivity(.userInitiated)` | 防 App Nap 节流后台抓取 |
+| 隐藏页渲染节流 | 重试阶梯：`visibilityState` spoof → 整页 reload 一次。**绝不把抓取 webview 挂进任何可显示窗口**（曾用 `orderFrontRegardless` 的离屏窗口兜底，睡眠唤醒/显示器重排后变成盖在所有 App 上、关不掉的幽灵 investing.com 窗口，还会切走用户的全屏空间） | 独立 webview 的 `visibilityState=hidden` 会节流 rAF/hydration |
+| daemon 线程 | `beginActivity(.userInitiated)` | 防 App Nap 节流后台抓取。**严禁加 `.idleSystemSleepDisabled`**——它会在每 10 分钟一次的抓取期间阻止显示器/系统空闲睡眠，与用户睡眠节奏打架 |
 
 **等待原语**：所有"等页面"都走 `OnceResultBox`（线程安全一次性结果槽）+ 主 actor 上的 120ms 协作轮询，而不是 `CheckedContinuation` —— 导航回调可能在超时之后才到，continuation 会泄漏或二次 resume，结果槽模式天然免疫。
 

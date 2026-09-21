@@ -31,7 +31,6 @@ final class CalendarFetcher: NSObject {
 
     private let config: AppConfig
     private var webView: WKWebView?
-    private var offscreenWindow: NSWindow?
     private var failureBox: OnceResultBox<Error>?
     private var activityToken: NSObjectProtocol?
 
@@ -84,9 +83,15 @@ final class CalendarFetcher: NSObject {
                 rawRows = (try? await extractRows(webView)) ?? []
             }
             if rawRows.isEmpty {
-                AppLog.shared.info("Still empty; attaching webview to offscreen window")
-                attachOffscreenWindow(webView)
-                try await Task.sleep(for: .seconds(3))
+                // One full reload retry for transient render stalls. NEVER put
+                // the fetching webview into an ordered window: an ordered
+                // fetching window becomes a phantom always-on-top overlay after
+                // sleep/display changes and switches the user's space.
+                AppLog.shared.info("Still empty; reloading the page once")
+                try await loadPage(webView, urlString: config.sourceURL)
+                try await waitForTable(webView, budget: 60)
+                try await dismissCookieDialogs(webView)
+                try await Task.sleep(for: .seconds(5))
                 rawRows = (try? await extractRows(webView)) ?? []
             }
 
@@ -217,27 +222,15 @@ final class CalendarFetcher: NSObject {
         }
     }
 
-    /// Last-resort fallback: some pages throttle JS timers when the webview has
-    /// never been in a window; a real window placed far offscreen fixes it.
-    private func attachOffscreenWindow(_ webView: WKWebView) {
-        guard offscreenWindow == nil else { return }
-        let window = NSWindow(
-            contentRect: NSRect(x: 12000, y: 0, width: 1440, height: 900),
-            styleMask: [.borderless],
-            backing: .buffered,
-            defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = webView
-        window.orderFrontRegardless()
-        offscreenWindow = window
-    }
-
     // MARK: - App Nap protection (the old fetch ran in a daemon thread)
 
     private func beginActivity() {
         guard activityToken == nil else { return }
+        // Plain .userInitiated prevents App Napping of this background app.
+        // NEVER add .idleSystemSleepDisabled — it blocks display/system idle
+        // sleep during every fetch and fights the user's sleep schedule.
         activityToken = ProcessInfo.processInfo.beginActivity(
-            options: [.userInitiated, .idleSystemSleepDisabled],
+            options: [.userInitiated],
             reason: "Fetching economic calendar")
     }
 
