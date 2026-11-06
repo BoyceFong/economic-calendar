@@ -117,6 +117,7 @@ docs/screenshot-*.png         # 界面截图
 - **Windows / Linux？** 不支持，这是纯原生 macOS 应用（需要 macOS 26 的 Liquid Glass API）。
 - **为什么不是桌面 Widget（WidgetKit）？** WidgetKit 不支持自由滚动，无法浏览完整日历列表；详见[设计文档 §1](docs/DESIGN.md#1-背景与目标)。
 - **抓不到数据了？** investing.com 改版所致。看 `~/Library/Application Support/EconomicCalendar/debug_page.html`（自动落盘的页面快照）对照修复 `swift/Sources/EconomicCalendar/Resources/ExtractCalendar.js`，期间应用继续显示上次缓存。
+- **事件全变成一星了？** 同属改版 —— 星数依赖页面重要性图标的 class，站点换渲染方式后会识别不出。此时日志会出现 `Importance markup unrecognized` 并自动刷新页面快照；对照快照修 `ExtractCalendar.js` 里的星级识别即可。
 - **首次安装提示"无法验证开发者"？** 应用为 ad-hoc 签名，`--install` 脚本已自动执行 `xattr -cr`；手动拷贝 .app 的话执行一次 `xattr -cr /Applications/EconomicCalendar.app`。
 - **时区？** 全部时间以 Asia/Shanghai 显示（与旧版一致），不随出行地变化。
 - **从旧 Python 版升级？** 数据文件格式与事件 ID 完全兼容，缓存与通知去重状态无缝衔接；首次启动会自动只读迁移旧 `config.yaml`。

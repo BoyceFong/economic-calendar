@@ -6,6 +6,8 @@ struct RawRow: Codable, Sendable {
     var date: String
     var time: String
     var countryCode: String
+    /// Filled importance stars (1…3). `0` means the extraction found no
+    /// recognizable star markup — the importance is unknown, not "low".
     var bull: Int
     var name: String
     var url: String

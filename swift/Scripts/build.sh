@@ -58,7 +58,12 @@ if [ "$INSTALL" = "1" ]; then
   rm -rf "$TARGET/EconomicCalendar.app"
   cp -R "$APP_DIR" "$TARGET/EconomicCalendar.app"
   xattr -cr "$TARGET/EconomicCalendar.app"
-  open "$TARGET/EconomicCalendar.app"
+  # LaunchServices needs a moment after the bundle is replaced — a bare
+  # `open` can fail with -600 (app not registered yet) and abort the script.
+  for _ in 1 2 3 4 5; do
+    if open "$TARGET/EconomicCalendar.app" 2>/dev/null; then break; fi
+    sleep 2
+  done
 elif [ "$OPEN" = "1" ]; then
   open "$APP_DIR"
 fi

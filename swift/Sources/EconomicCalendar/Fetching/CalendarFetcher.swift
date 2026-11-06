@@ -104,6 +104,17 @@ final class CalendarFetcher: NSObject {
                 dateRangeDays: config.dateRangeDays)
             AppLog.shared.info("Parsed \(events.count) valid events")
 
+            // Importance guard: `bull = 0` means the extraction found no
+            // recognizable star icons in that row — a silent degradation where
+            // every event would render as one star. Surface it and snapshot
+            // the page instead of failing quietly.
+            let unrecognized = rawRows.filter { $0.bull == 0 }.count
+            if unrecognized > 0 {
+                AppLog.shared.error(
+                    "Importance markup unrecognized on \(unrecognized)/\(rawRows.count) rows — all events would show as one star")
+                await dumpDebugHTML(webView)
+            }
+
             if events.isEmpty {
                 await dumpDebugHTML(webView)
             }
