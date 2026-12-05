@@ -74,7 +74,9 @@
         // Date separator: single td with colspan
         if (tds.length === 1 && tds[0].getAttribute('colspan')) {
             const dateText = (tds[0].textContent || '').trim();
-            if (dateText && /[A-Z][a-z]+,\s+[A-Z][a-z]+\s+\d{1,2},?\s+\d{4}/.test(dateText)) {
+            // Both English orders: "Saturday, December 5, 2026" (www) and
+            // "Saturday, 5 December 2026" (uk).
+            if (dateText && /[A-Z][a-z]+,\s*(?:[A-Z][a-z]+\s+\d{1,2}|\d{1,2}\s+[A-Z][a-z]+),?\s+\d{4}/.test(dateText)) {
                 currentDate = dateText;
             }
             continue;

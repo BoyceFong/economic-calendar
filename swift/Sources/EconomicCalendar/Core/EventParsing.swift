@@ -70,8 +70,13 @@ enum EventParsing {
 
     // MARK: - Page parsing (port of fetcher.py helpers)
 
-    /// "Weekday, Month D, YYYY" header regex — port of `DATE_HEADER_RE`.
-    private nonisolated(unsafe) static let dateHeaderRegex = /([A-Z][a-z]+),\s+([A-Z][a-z]+)\s+(\d{1,2}),?\s+(\d{4})/
+    /// "Weekday, Month D, YYYY" (US, the default www edition) — port of
+    /// `DATE_HEADER_RE`.
+    private nonisolated(unsafe) static let dateHeaderRegexUS = /([A-Z][a-z]+),\s+([A-Z][a-z]+)\s+(\d{1,2}),?\s+(\d{4})/
+
+    /// "Weekday, D Month YYYY" (UK). investing.com's English editions differ
+    /// by domain (www = US, uk = UK); both must resolve to the same date.
+    private nonisolated(unsafe) static let dateHeaderRegexUK = /([A-Z][a-z]+),\s+(\d{1,2})\s+([A-Z][a-z]+),?\s+(\d{4})/
 
     /// Port of `MONTHS` (full names + the abbreviations the site emits).
     private static let months: [String: Int] = [
@@ -84,12 +89,23 @@ enum EventParsing {
 
     /// Port of `_parse_date_header`.
     static func parseDateHeader(_ text: String) -> (year: Int, month: Int, day: Int)? {
-        guard let m = text.firstMatch(of: dateHeaderRegex) else { return nil }
-        // Groups: 1 = weekday, 2 = month name, 3 = day, 4 = year.
-        var monthName = String(m.2)
-        monthName = monthName.prefix(1).capitalized + monthName.dropFirst().lowercased()
-        guard let month = months[monthName] else { return nil }
-        return (Int(m.4) ?? 0, month, Int(m.3) ?? 0)
+        // US order first (default www edition), then UK order (uk.investing.com).
+        if let m = text.firstMatch(of: dateHeaderRegexUS) {
+            return date(year: m.4, monthName: m.2, day: m.3)
+        }
+        if let m = text.firstMatch(of: dateHeaderRegexUK) {
+            return date(year: m.4, monthName: m.3, day: m.2)
+        }
+        return nil
+    }
+
+    private static func date(
+        year: Substring, monthName: Substring, day: Substring
+    ) -> (year: Int, month: Int, day: Int)? {
+        var name = String(monthName)
+        name = name.prefix(1).capitalized + name.dropFirst().lowercased()
+        guard let month = months[name] else { return nil }
+        return (Int(year) ?? 0, month, Int(day) ?? 0)
     }
 
     /// "H:MM" / "H:MM AM/PM" → instant. Returns nil when the text is not a

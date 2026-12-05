@@ -52,15 +52,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         cache = CacheStore(path: AppPaths.cacheFile)
         notified = NotifiedStore(path: AppPaths.stateFile)
-        notifier = Notifier(config: AppConfig.load(), store: notified)
-        model = AppModel(glassMode: glassMode)
+        let config = AppConfig.load()
+        notifier = Notifier(config: config, store: notified)
+        model = AppModel(
+            glassMode: glassMode,
+            staleThreshold: max(TimeInterval(config.refreshIntervalMinutes) * 2 * 60, 30 * 60))
         actions = AppActions(model: model)
 
         Task { await model.loadFromCache(cache) }
 
         buildPanel()
 
-        let config = AppConfig.load()
         let fetcher = CalendarFetcher(config: config)
         scheduler = RefreshScheduler(
             config: config, fetcher: fetcher, cache: cache,

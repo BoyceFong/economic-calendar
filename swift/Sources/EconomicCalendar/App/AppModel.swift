@@ -46,6 +46,10 @@ final class AppModel {
 
     var glassMode: GlassMode
 
+    /// A cache older than this is surfaced as STALE in the status line. Set
+    /// from the refresh interval so a slow schedule is not a false alarm.
+    private let staleThreshold: TimeInterval
+
     /// Readable `.regular` glass while THIS window is focused (key); the
     /// translucent native-widget `.clear` look in every other case. Simple as
     /// that — no desktop-focus heuristics.
@@ -70,8 +74,9 @@ final class AppModel {
     private var flashTask: Task<Void, Never>?
     private var nowTickTask: Task<Void, Never>?
 
-    init(glassMode: GlassMode) {
+    init(glassMode: GlassMode, staleThreshold: TimeInterval = 30 * 60) {
         self.glassMode = glassMode
+        self.staleThreshold = staleThreshold
         self.minImportance = Importance(rawValue: AppSettings.filterMinImportance) ?? .low
         self.selectedCurrencies = Set(AppSettings.filterCurrencies)
         startNowTick()
@@ -127,13 +132,32 @@ final class AppModel {
         }
     }
 
+    /// True when the newest data is older than the stale threshold. This is
+    /// the visible signal that a fetch has been failing and the app is
+    /// showing an old cache — otherwise "Updated 10:33" looks current.
+    var isStale: Bool {
+        guard let fetchedAt else { return false }
+        return Date().timeIntervalSince(fetchedAt) > staleThreshold
+    }
+
     private var baselineStatus: String {
         if allEvents.isEmpty { return "Waiting for data — fetching…" }
         let count = visibleEvents.count
         if let fetchedAt {
-            return "Updated \(Theme.hhmm(fetchedAt)) · \(count) events"
+            let age = Date().timeIntervalSince(fetchedAt)
+            let prefix = age > staleThreshold ? "STALE (\(Self.ageText(age))) · " : ""
+            return "\(prefix)Updated \(Theme.hhmm(fetchedAt)) · \(count) events"
         }
         return "\(count) events"
+    }
+
+    /// Compact age for the status line; only used while stale.
+    private static func ageText(_ interval: TimeInterval) -> String {
+        let minutes = max(0, Int(interval / 60))
+        if minutes < 60 { return "\(minutes)m ago" }
+        let hours = minutes / 60
+        if hours < 24 { return "\(hours)h ago" }
+        return "\(hours / 24)d ago"
     }
 
     /// Transient status feedback ("Copied: …", "Always on Top: On", …).
@@ -162,8 +186,10 @@ final class AppModel {
                 try? await Task.sleep(for: .seconds(30))
                 guard !Task.isCancelled else { return }
                 // Re-insert the divider at its new boundary (no auto-scroll —
-                // never yank the list while the user is reading).
+                // never yank the list while the user is reading). While stale,
+                // also refresh the status so the age stays current.
                 displayRows = DisplayRow.buildRows(events: visibleEvents, now: Date())
+                if isStale { status = baselineStatus }
             }
         }
     }

@@ -13,6 +13,10 @@ enum PrintCacheTool {
 
         let ymd = EventParsing.parseDateHeader("Thursday, September 17, 2026")
         check("parseDateHeader", ymd?.year == 2026 && ymd?.month == 9 && ymd?.day == 17)
+        // uk.investing.com renders "Weekday, D Month YYYY"; www uses
+        // "Weekday, Month D, YYYY". Both must resolve identically.
+        let uk = EventParsing.parseDateHeader("Saturday, 5 December 2026")
+        check("parseDateHeader UK order", uk?.year == 2026 && uk?.month == 12 && uk?.day == 5)
 
         // Isolate: regex match vs month-table lookup.
         let probe = "Thursday, September 17, 2026"

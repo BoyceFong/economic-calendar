@@ -56,13 +56,28 @@ final class CalendarFetcher: NSObject {
         do {
             let webView = try await ensureWebView()
 
-            AppLog.shared.info("Navigating to \(config.sourceURL) ...")
-            try await loadPage(webView, urlString: config.sourceURL)
+            var effectiveURL = config.sourceURL
+            AppLog.shared.info("Navigating to \(effectiveURL) ...")
+            try await loadPage(webView, urlString: effectiveURL)
             try await waitForTable(webView, budget: 60)
             try await dismissCookieDialogs(webView)
             // Settle wait — WKWebView has no networkidle equivalent; a fixed
             // grace period plus the table poll covers late hydration.
             try await Task.sleep(for: .seconds(5))
+
+            // The bare URL can be geo/edition-redirected to a localized domain
+            // (www → cn.investing.com on some networks/proxies). The parser is
+            // English-only, so a Chinese page parses to zero events. Retry
+            // once with an explicit `lang=en` pin before extracting.
+            if await pageIsNotEnglish(webView) {
+                effectiveURL = Self.englishPinnedURL(config.sourceURL)
+                AppLog.shared.error(
+                    "Page is not English (lang=\(await pageLanguage(webView)), url=\(webView.url?.absoluteString ?? "nil")); retrying with \(effectiveURL)")
+                try await loadPage(webView, urlString: effectiveURL)
+                try await waitForTable(webView, budget: 60)
+                try await dismissCookieDialogs(webView)
+                try await Task.sleep(for: .seconds(5))
+            }
 
             var rawRows = try await extractRows(webView)
             AppLog.shared.info("Extracted \(rawRows.count) raw rows")
@@ -88,7 +103,7 @@ final class CalendarFetcher: NSObject {
                 // fetching window becomes a phantom always-on-top overlay after
                 // sleep/display changes and switches the user's space.
                 AppLog.shared.info("Still empty; reloading the page once")
-                try await loadPage(webView, urlString: config.sourceURL)
+                try await loadPage(webView, urlString: effectiveURL)
                 try await waitForTable(webView, budget: 60)
                 try await dismissCookieDialogs(webView)
                 try await Task.sleep(for: .seconds(5))
@@ -104,14 +119,16 @@ final class CalendarFetcher: NSObject {
                 dateRangeDays: config.dateRangeDays)
             AppLog.shared.info("Parsed \(events.count) valid events")
 
-            // Importance guard: `bull = 0` means the extraction found no
-            // recognizable star icons in that row — a silent degradation where
+            // Importance guard: a page-wide `bull = 0` means the extraction
+            // found no recognizable star icons — a silent degradation where
             // every event would render as one star. Surface it and snapshot
-            // the page instead of failing quietly.
+            // the page instead of failing quietly. Holiday rows ("Russia -
+            // Non Trading Day") legitimately have no stars, so one zero row
+            // is not a regression.
             let unrecognized = rawRows.filter { $0.bull == 0 }.count
-            if unrecognized > 0 {
+            if !rawRows.isEmpty && unrecognized == rawRows.count {
                 AppLog.shared.error(
-                    "Importance markup unrecognized on \(unrecognized)/\(rawRows.count) rows — all events would show as one star")
+                    "Importance markup unrecognized on all \(rawRows.count) rows — stars would be meaningless")
                 await dumpDebugHTML(webView)
             }
 
@@ -137,6 +154,31 @@ final class CalendarFetcher: NSObject {
         }
         failureBox = OnceResultBox<Error>()
         webView.load(URLRequest(url: url))
+    }
+
+    /// True when the page explicitly declares a non-English language, or the
+    /// navigation landed on a localized edition. An empty lang is ignored:
+    /// pages can be mid-render when the table first appears.
+    private func pageIsNotEnglish(_ webView: WKWebView) async -> Bool {
+        let lang = await pageLanguage(webView).lowercased()
+        if lang.hasPrefix("en") { return false }
+        if lang.hasPrefix("zh") { return true }
+        return webView.url?.host?.contains("cn.investing.com") ?? false
+    }
+
+    private func pageLanguage(_ webView: WKWebView) async -> String {
+        (try? await evaluate(webView, "document.documentElement.lang || ''")) ?? ""
+    }
+
+    /// Add/replace `lang=en` on a URL. Uses URLComponents so an existing
+    /// query (e.g. a custom sourceURL) is preserved.
+    static func englishPinnedURL(_ urlString: String) -> String {
+        guard var components = URLComponents(string: urlString) else { return urlString }
+        var items = components.queryItems ?? []
+        items.removeAll { $0.name == "lang" }
+        items.append(URLQueryItem(name: "lang", value: "en"))
+        components.queryItems = items
+        return components.string ?? urlString
     }
 
     private func waitForTable(_ webView: WKWebView, budget: TimeInterval) async throws {

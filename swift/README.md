@@ -46,7 +46,7 @@ swift/Scripts/run.sh --parse-test    # 解析自检（日期头 / PM 时间 / �
 
 | Key | 默认 | 说明 |
 |---|---|---|
-| `config.sourceURL` | `https://www.investing.com/economic-calendar/` | 数据源 |
+| `config.sourceURL` | `https://www.investing.com/economic-calendar/?lang=en` | 数据源；`?lang=en` 锁定英文版，避免按地区/代理跳转到 cn.investing.com |
 | `config.refreshIntervalMinutes` | `10` | 抓取间隔（分钟，≥1） |
 | `config.dateRangeDays` | `2` | 抓取窗口：昨天 00:00 起 +N 天 |
 | `config.currencies` | `USD EUR GBP JPY CNY` | 抓取币种白名单（抓取层过滤） |

@@ -51,7 +51,7 @@ swift/Scripts/run.sh             # 开发模式裸跑（不打包）
 - **事件直达** —— 双击打开该事件的 investing.com 详情页；⌃点击复制事件数据；点通知直达事件页
 - **提前通知** —— 高重要性事件开始前 15 分钟系统通知（去重状态持久化，重启不重发）
 - **登录自启** —— 右键一键开关，写入系统登录项
-- **数据兜底** —— 抓取失败自动沿用上次缓存；investing.com 改版自动落盘页面快照便于排查
+- **数据兜底** —— 抓取失败自动沿用上次缓存，状态栏显示 `STALE` 与缓存年龄；investing.com 改版自动落盘页面快照便于排查
 
 ## 使用说明（Usage）
 
@@ -116,7 +116,8 @@ docs/screenshot-*.png         # 界面截图
 
 - **Windows / Linux？** 不支持，这是纯原生 macOS 应用（需要 macOS 26 的 Liquid Glass API）。
 - **为什么不是桌面 Widget（WidgetKit）？** WidgetKit 不支持自由滚动，无法浏览完整日历列表；详见[设计文档 §1](docs/DESIGN.md#1-背景与目标)。
-- **抓不到数据了？** investing.com 改版所致。看 `~/Library/Application Support/EconomicCalendar/debug_page.html`（自动落盘的页面快照）对照修复 `swift/Sources/EconomicCalendar/Resources/ExtractCalendar.js`，期间应用继续显示上次缓存。
+- **抓不到数据了？** 先看状态栏是否带 `STALE`：带 `STALE` 说明抓取连续失败，正在显示上次缓存。investing.com 可能把裸链接按地区/代理重定向到 `cn.investing.com`（中文页无法被英文解析器读取），应用默认用 `?lang=en` 锁定英文版；若仍失败，看 `~/Library/Application Support/EconomicCalendar/debug_page.html`（自动落盘的页面快照）对照修复 `swift/Sources/EconomicCalendar/Resources/ExtractCalendar.js`。
+- **浏览器打不开英文版？** 裸链接 `www.investing.com/economic-calendar/` 在部分网络/代理下会跳到 `cn.investing.com`。直接用 `https://www.investing.com/economic-calendar/?lang=en`，或用英文分站 `https://uk.investing.com/economic-calendar/`；也可以把 `investing.com` 的代理规则切到非中国节点。
 - **事件全变成一星了？** 同属改版 —— 星数依赖页面重要性图标的 class，站点换渲染方式后会识别不出。此时日志会出现 `Importance markup unrecognized` 并自动刷新页面快照；对照快照修 `ExtractCalendar.js` 里的星级识别即可。
 - **首次安装提示"无法验证开发者"？** 应用为 ad-hoc 签名，`--install` 脚本已自动执行 `xattr -cr`；手动拷贝 .app 的话执行一次 `xattr -cr /Applications/EconomicCalendar.app`。
 - **时区？** 全部时间以 Asia/Shanghai 显示（与旧版一致），不随出行地变化。

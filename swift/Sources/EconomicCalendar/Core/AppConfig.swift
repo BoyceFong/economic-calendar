@@ -5,7 +5,10 @@ import Foundation
 /// Defaults mirror config.yaml; power users can override individual keys via
 /// `defaults write com.economiccalendar.widget config.<key> ...`.
 struct AppConfig: Sendable {
-    var sourceURL = "https://www.investing.com/economic-calendar/"
+    /// `?lang=en` pins the English edition. The bare URL is geo/edition-
+    /// redirected to cn.investing.com on some networks/proxies; that Chinese
+    /// page cannot be parsed by the English-only extractor (silent 0 events).
+    var sourceURL = "https://www.investing.com/economic-calendar/?lang=en"
     var refreshIntervalMinutes = 10
     var dateRangeDays = 2
 

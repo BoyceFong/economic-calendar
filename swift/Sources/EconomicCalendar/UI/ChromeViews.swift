@@ -30,7 +30,9 @@ struct StatusView: View {
         HStack(spacing: 0) {
             Text(model.status)
                 .font(.system(size: 11))
-                .foregroundStyle(widgetIdle ? IdlePalette.secondary : Color.secondary)
+                .foregroundStyle(
+                    widgetIdle ? IdlePalette.secondary
+                        : (model.isStale ? Color.orange : Color.secondary))
                 .lineLimit(1)
             Spacer()
         }

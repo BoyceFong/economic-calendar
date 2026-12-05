@@ -167,7 +167,7 @@ investing.com 表格的时间格**不是静态文本**，实测有四种状态�
 
 | Playwright 机制 | WKWebView 对应 | 说明 |
 |---|---|---|
-| `locale=en-US, timezone=Asia/Shanghai` | `UserDefaults.register(["AppleLanguages": ["en-US"]])` | investing.com 按访客语言渲染日期头（"Thursday, September 17, 2026"），中文环境会让英文正则全部失配 → **必须**强制本 app 英文（只影响本 app）；时区直接用系统（用户本就是 +08:00） |
+| `locale=en-US, timezone=Asia/Shanghai` | 数据源 URL 带 `?lang=en`；解析器同时支持 US/UK 英文日期头 | investing.com 的英文版按**域名/版本**渲染日期头（www = US "December 5, 2026"，uk = UK "5 December 2026"）；裸链接在部分网络/代理下会跳到 cn.investing.com，中文页会让英文正则全部失配。`?lang=en` 锁定英文版，抓取器检测到非英文页会再带 `lang=en` 重试一次；时区直接用系统（用户本就是 +08:00） |
 | `user_agent=Chrome/128` | **保持 Safari 默认 UA** | WebKit 引擎 + Chrome UA 是矛盾指纹，属经典 bot 信号 |
 | `route.abort(image/media)` | `WKContentRuleList` 全局拦截 | 同效，零进程开销 |
 | 每次 `new_context()` | `websiteDataStore = .default()` | 反向选择：**持久化** cookie，Cloudflare 放行凭据跨抓取复用，减少挑战 |
@@ -179,7 +179,7 @@ investing.com 表格的时间格**不是静态文本**，实测有四种状态�
 
 **等待原语**：所有"等页面"都走 `OnceResultBox`（线程安全一次性结果槽）+ 主 actor 上的 120ms 协作轮询，而不是 `CheckedContinuation` —— 导航回调可能在超时之后才到，continuation 会泄漏或二次 resume，结果槽模式天然免疫。
 
-失败语义（沿用旧版）：提取 0 行 ≠ 错误 → 保留旧缓存继续显示；只有管线抛异常（导航失败/超时）才报 `Fetch error:`。提取为空时自动落 `debug_page.html`，investing.com 改版时用它对照修 JS。
+失败语义（沿用旧版）：提取 0 行 ≠ 错误 → 保留旧缓存继续显示；只有管线抛异常（导航失败/超时）才报 `Fetch error:`。提取为空时自动落 `debug_page.html`，investing.com 改版时用它对照修 JS。缓存超过 2 个刷新周期（至少 30 分钟）时状态栏显示 `STALE (年龄)`，避免旧缓存看起来像实时数据。
 
 ### 3.6 事件 ID 与通知去重的兼容性契约
 
